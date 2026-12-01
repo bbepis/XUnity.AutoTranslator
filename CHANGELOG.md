@@ -1,4 +1,6 @@
-﻿### 5.6.1
+﻿This changelog is no longer actively updated, see the [GitHub releases page](https://github.com/bbepis/XUnity.AutoTranslator/releases)
+
+### 5.6.1
 * BUG FIX - Resolve hotkey unresponsiveness and GUI unstripping errors in IL2CPP (#834)
 * BUG FIX - Resolve font asset bundle loading failure in IL2CPP (#831)
 
