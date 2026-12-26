@@ -8,6 +8,7 @@ using UnityEngine;
 using XUnity.AutoTranslator.Plugin.Core.Configuration;
 using XUnity.AutoTranslator.Plugin.Core.Constants;
 using XUnity.AutoTranslator.Plugin.Core.Extensions;
+using XUnity.AutoTranslator.Plugin.Core.Fonts;
 using XUnity.AutoTranslator.Plugin.Core.Text;
 using XUnity.Common.Constants;
 using XUnity.Common.Harmony;
@@ -30,6 +31,9 @@ namespace XUnity.AutoTranslator.Plugin.Core.Hooks.TextMeshPro
          typeof( TMP_Text_SetCharArray_Hook1 ),
          typeof( TMP_Text_SetCharArray_Hook2 ),
          typeof( TMP_Text_SetCharArray_Hook3 ),
+
+         typeof( TMP_Text_fontMaterial_Hook ),
+         typeof( TMP_Text_fontSharedMaterial_Hook ),
 
 #if MANAGED
          typeof( TextWindow_SetText_Hook ),
@@ -584,6 +588,82 @@ namespace XUnity.AutoTranslator.Plugin.Core.Hooks.TextMeshPro
       }
 
       static void MM_Detour( Component __instance, int value )
+      {
+         Prefix( __instance, ref value );
+
+         _original( __instance, value );
+      }
+#endif
+   }
+
+   [HookingHelperPriority( HookPriority.First )]
+   internal static class TMP_Text_fontMaterial_Hook
+   {
+      static bool Prepare( object instance )
+      {
+         return UnityTypes.TMP_Text != null;
+      }
+
+      static MethodBase TargetMethod( object instance )
+      {
+         return AccessToolsShim.Property( UnityTypes.TMP_Text?.ClrType, "fontMaterial" )?.GetSetMethod();
+      }
+
+      static void Prefix( Component __instance, ref Material value )
+      {
+#if IL2CPP
+         __instance = __instance.CreateTextMeshProDerivedProxy();
+#endif
+         value = TextMeshProMaterialHelper.AdaptMaterialForText( __instance, value );
+      }
+
+#if MANAGED
+      static Action<Component, Material> _original;
+
+      static void MM_Init( object detour )
+      {
+         _original = detour.GenerateTrampolineEx<Action<Component, Material>>();
+      }
+
+      static void MM_Detour( Component __instance, Material value )
+      {
+         Prefix( __instance, ref value );
+
+         _original( __instance, value );
+      }
+#endif
+   }
+
+   [HookingHelperPriority( HookPriority.First )]
+   internal static class TMP_Text_fontSharedMaterial_Hook
+   {
+      static bool Prepare( object instance )
+      {
+         return UnityTypes.TMP_Text != null;
+      }
+
+      static MethodBase TargetMethod( object instance )
+      {
+         return AccessToolsShim.Property( UnityTypes.TMP_Text?.ClrType, "fontSharedMaterial" )?.GetSetMethod();
+      }
+
+      static void Prefix( Component __instance, ref Material value )
+      {
+#if IL2CPP
+         __instance = __instance.CreateTextMeshProDerivedProxy();
+#endif
+         value = TextMeshProMaterialHelper.AdaptMaterialForText( __instance, value );
+      }
+
+#if MANAGED
+      static Action<Component, Material> _original;
+
+      static void MM_Init( object detour )
+      {
+         _original = detour.GenerateTrampolineEx<Action<Component, Material>>();
+      }
+
+      static void MM_Detour( Component __instance, Material value )
       {
          Prefix( __instance, ref value );
 
