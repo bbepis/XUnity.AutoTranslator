@@ -3121,7 +3121,8 @@ namespace XUnity.AutoTranslator.Plugin.Core
                   string translatedText;
                   if( context.TranslationResult == null )
                   {
-                     translatedText = TranslateOrQueueWebJobImmediateByParserResult( context.Component, result, TranslationScopes.None, false, false, false, TextCache, null );
+                     var tc = ResolveTextCache( info );
+                     translatedText = TranslateOrQueueWebJobImmediateByParserResult( context.Component, result, TranslationScopes.None, false, false, false, tc, null );
                   }
                   else
                   {
@@ -3192,6 +3193,68 @@ namespace XUnity.AutoTranslator.Plugin.Core
          return new UntranslatedText( originalText, isFromSpammingComponent, !isFromSpammingComponent, Settings.FromLanguageUsesWhitespaceBetweenWords, true, Settings.TemplateAllNumberAway );
       }
 
+      internal IReadOnlyTextTranslationCache ResolveTextCache( TextTranslationInfo info )
+      {
+         return info?.TextCache ?? TextCache;
+      }
+
+      internal string TryGetReloadedTranslation(
+         object ui,
+         string originalText,
+         int scope,
+         IReadOnlyTextTranslationCache tc,
+         Func<object, bool> canApplyGameLogParser,
+         Func<object, bool> canApplyRegexSplitterParser,
+         Func<object, bool> canApplyRichTextParser )
+      {
+         var key = GetCacheKey( originalText, false );
+         if( tc.TryGetTranslation( key, true, false, scope, out string translatedText ) )
+         {
+            return key.Untemplate( translatedText );
+         }
+
+         if( canApplyGameLogParser( ui ) )
+         {
+            var result = UnityTextParsers.GameLogTextParser.Parse( originalText, scope, tc );
+            if( result != null )
+            {
+               var translation = TranslateOrQueueWebJobImmediateByParserResult( ui, result, scope, false, false, false, tc, null );
+               if( translation != null )
+               {
+                  return translation;
+               }
+            }
+         }
+
+         if( canApplyRegexSplitterParser( ui ) )
+         {
+            var result = UnityTextParsers.RegexSplittingTextParser.Parse( originalText, scope, tc );
+            if( result != null )
+            {
+               var translation = TranslateOrQueueWebJobImmediateByParserResult( ui, result, scope, false, false, false, tc, null );
+               if( translation != null )
+               {
+                  return translation;
+               }
+            }
+         }
+
+         if( canApplyRichTextParser( ui ) )
+         {
+            var result = UnityTextParsers.RichTextParser.Parse( originalText, scope );
+            if( result != null )
+            {
+               var translation = TranslateOrQueueWebJobImmediateByParserResult( ui, result, scope, false, false, false, tc, null );
+               if( translation != null )
+               {
+                  return translation;
+               }
+            }
+         }
+
+         return null;
+      }
+
       private void ReloadTranslations()
       {
          try
@@ -3218,61 +3281,21 @@ namespace XUnity.AutoTranslator.Plugin.Core
                         var originalText = tti.OriginalText;
                         try
                         {
-                           var key = GetCacheKey( originalText, false );
-                           if( TextCache.TryGetTranslation( key, true, false, scope, out string translatedText ) )
+                           var tc = ResolveTextCache( tti );
+                           var translation = TryGetReloadedTranslation(
+                              ui,
+                              originalText,
+                              scope,
+                              tc,
+                              UnityTextParsers.GameLogTextParser.CanApply,
+                              UnityTextParsers.RegexSplittingTextParser.CanApply,
+                              UnityTextParsers.RichTextParser.CanApply );
+                           if( translation != null )
                            {
                               tti.UnresizeUI( ui );
-                              SetTranslatedText( kvp.Key, key.Untemplate( translatedText ), null, tti ); // no need to untemplatize the translated text
+                              SetTranslatedText( ui, translation, null, tti );
                               updated = true;
                               continue;
-                           }
-                           else
-                           {
-                              if( UnityTextParsers.GameLogTextParser.CanApply( ui ) )
-                              {
-                                 var result = UnityTextParsers.GameLogTextParser.Parse( originalText, scope, TextCache );
-                                 if( result != null )
-                                 {
-                                    var translation = TranslateOrQueueWebJobImmediateByParserResult( ui, result, scope, false, false, false, TextCache, null );
-                                    if( translation != null )
-                                    {
-                                       tti.UnresizeUI( ui );
-                                       SetTranslatedText( ui, translation, null, tti );
-                                       updated = true;
-                                       continue;
-                                    }
-                                 }
-                              }
-                              if( UnityTextParsers.RegexSplittingTextParser.CanApply( ui ) )
-                              {
-                                 var result = UnityTextParsers.RegexSplittingTextParser.Parse( originalText, scope, TextCache );
-                                 if( result != null )
-                                 {
-                                    var translation = TranslateOrQueueWebJobImmediateByParserResult( ui, result, scope, false, false, false, TextCache, null );
-                                    if( translation != null )
-                                    {
-                                       tti.UnresizeUI( ui );
-                                       SetTranslatedText( ui, translation, null, tti );
-                                       updated = true;
-                                       continue;
-                                    }
-                                 }
-                              }
-                              if( UnityTextParsers.RichTextParser.CanApply( ui ) )
-                              {
-                                 var result = UnityTextParsers.RichTextParser.Parse( originalText, scope );
-                                 if( result != null )
-                                 {
-                                    var translation = TranslateOrQueueWebJobImmediateByParserResult( ui, result, scope, false, false, false, TextCache, null );
-                                    if( translation != null )
-                                    {
-                                       tti.UnresizeUI( ui );
-                                       SetTranslatedText( ui, translation, null, tti );
-                                       updated = true;
-                                       continue;
-                                    }
-                                 }
-                              }
                            }
                         }
                         finally
