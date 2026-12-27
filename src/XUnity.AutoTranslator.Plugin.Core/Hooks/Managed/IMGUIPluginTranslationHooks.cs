@@ -52,34 +52,19 @@ namespace XUnity.AutoTranslator.Plugin.Core.Hooks
 
                   XuaLogger.AutoTranslator.Info( "Attempting to hook " + methodName + " to enable plugin specific translations." );
 
-                  var behaviour = method.DeclaringType.Assembly
-                     .GetTypes()
-                     .FirstOrDefault( x => typeof( MonoBehaviour ).IsAssignableFrom( x ) );
-
-                  if( behaviour == null )
-                  {
-                     XuaLogger.AutoTranslator.Warn( "Could not find any MonoBehaviours in assembly owning method the method: " + methodName );
-                     return;
-                  }
-                  var behaviourType = behaviour.GetType();
-
                   var translationCache = AutoTranslationPlugin.Current.TextCache.GetOrCreateCompositeCache( cache );
 
-                  var pluginCallbackType = typeof( PluginCallbacks_Function_Hook<> ).MakeGenericType( behaviourType );
-                  pluginCallbackType
-                     .GetMethod( "Register", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static )
-                     .Invoke( null, new object[] { method } );
-                  pluginCallbackType
-                     .GetMethod( "SetTextCache", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static )
-                     .Invoke( null, new object[] { translationCache } );
+                  PluginCallbacks_Function_Hook.Register( method, translationCache );
+                  try
+                  {
+                     HookingHelper.PatchType( typeof( PluginCallbacks_Function_Hook ), Settings.ForceMonoModHooks );
 
-                  HookingHelper.PatchType( pluginCallbackType, Settings.ForceMonoModHooks );
-
-                  HookedMethods.Add( method );
-
-                  pluginCallbackType
-                     .GetMethod( "Clean", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static )
-                     .Invoke( null, null );
+                     HookedMethods.Add( method );
+                  }
+                  finally
+                  {
+                     PluginCallbacks_Function_Hook.Clean();
+                  }
                }
                catch( Exception e )
                {
@@ -90,24 +75,33 @@ namespace XUnity.AutoTranslator.Plugin.Core.Hooks
       }
    }
 
-   internal static class PluginCallbacks_Function_Hook<T>
+   internal static class PluginCallbacks_Function_Hook
    {
+      private static readonly Dictionary<Assembly, IReadOnlyTextTranslationCache> _caches = new Dictionary<Assembly, IReadOnlyTextTranslationCache>();
       private static MethodInfo _nextMethod;
-      private static IReadOnlyTextTranslationCache _cache;
 
-      public static void SetTextCache( IReadOnlyTextTranslationCache cache )
-      {
-         _cache = cache;
-      }
-
-      public static void Register( MethodInfo method )
+      public static void Register( MethodInfo method, IReadOnlyTextTranslationCache cache )
       {
          _nextMethod = method;
+
+         var assembly = method?.DeclaringType?.Assembly;
+         if( assembly != null )
+         {
+            _caches[ assembly ] = cache;
+         }
       }
 
       public static void Clean()
       {
          _nextMethod = null;
+      }
+
+      internal static void RemoveCache( Assembly assembly )
+      {
+         if( assembly != null )
+         {
+            _caches.Remove( assembly );
+         }
       }
 
       static bool Prepare( object instance )
@@ -120,55 +114,21 @@ namespace XUnity.AutoTranslator.Plugin.Core.Hooks
          return _nextMethod;
       }
 
-      //static MethodInfo Get_MM_Detour()
-      //{
-      //   if( _nextMethod.IsStatic )
-      //   {
-      //      return typeof( PluginCallbacks_Function_Hook<T> ).GetMethod( "MM_Detour_Static", BindingFlags.NonPublic | BindingFlags.Static );
-      //   }
-      //   else
-      //   {
-      //      return typeof( PluginCallbacks_Function_Hook<T> ).GetMethod( "MM_Detour_Instance", BindingFlags.NonPublic | BindingFlags.Static );
-      //   }
-      //}
-
-      static void Prefix()
+      static void Prefix( MethodBase __originalMethod, out IReadOnlyTextTranslationCache __state )
       {
-         CallOrigin.TextCache = _cache;
+         __state = CallOrigin.TextCache;
+
+         var assembly = __originalMethod?.DeclaringType?.Assembly;
+         if( assembly != null && _caches.TryGetValue( assembly, out var cache ) )
+         {
+            CallOrigin.TextCache = cache;
+         }
       }
 
-      static void Finalizer()
+      static void Finalizer( IReadOnlyTextTranslationCache __state )
       {
-         CallOrigin.TextCache = null;
+         CallOrigin.TextCache = __state;
       }
-
-      //static void MM_Detour_Instance( Action<object, int> orig, object self, int id )
-      //{
-      //   try
-      //   {
-      //      CallOrigin.TextCache = _cache;
-
-      //      orig( self, id );
-      //   }
-      //   finally
-      //   {
-      //      CallOrigin.TextCache = null;
-      //   }
-      //}
-
-      //static void MM_Detour_Static( Action<int> orig, int id )
-      //{
-      //   try
-      //   {
-      //      CallOrigin.TextCache = _cache;
-
-      //      orig( id );
-      //   }
-      //   finally
-      //   {
-      //      CallOrigin.TextCache = null;
-      //   }
-      //}
    }
 }
 
